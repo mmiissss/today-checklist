@@ -28,7 +28,7 @@ if (!Element.prototype.closest) {
 /* ===== 常量 ===== */
 const STORAGE_KEY = 'daily-checkin-v1';
 const BACKUP_KEY = 'daily-checkin-v1-backup';
-const APP_VERSION = '1.0.3';
+const APP_VERSION = '1.1.0';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const DEFAULT_SETTINGS = {
@@ -49,6 +49,9 @@ const ui = {
   editingId: null,
   completedOpen: false,
   newTaskId: null,
+  longExpanded: false,
+  longCompletedOpen: false,
+  longEditingId: null,
   historyDate: null,
   lastLine: {},
   lastTip: null,
@@ -115,15 +118,24 @@ function normalizeTask(raw) {
   if (!title) return null;
 
   const createdAt = isValidDateString(raw.createdAt) ? raw.createdAt : new Date().toISOString();
+  const type = raw.type === 'long' ? 'long' : 'daily';
+  const due = typeof raw.due === 'string' && raw.due ? raw.due.slice(0, 16) : null;
+  const longDue = due && /^\d{4}-\d{2}-\d{2}$/.test(due.slice(0, 10)) ? due.slice(0, 10) : null;
+  const checkins = type === 'long' && Array.isArray(raw.checkins)
+    ? raw.checkins.filter((key) => /^\d{4}-\d{2}-\d{2}$/.test(key)).filter((key, index, list) => list.indexOf(key) === index)
+    : [];
+
   return {
     id: typeof raw.id === 'string' && raw.id ? raw.id : uid(),
     title,
-    starred: Boolean(raw.starred),
-    due: typeof raw.due === 'string' && raw.due ? raw.due.slice(0, 16) : null,
+    type,
+    starred: type === 'long' ? false : Boolean(raw.starred),
+    due: type === 'long' ? longDue : due,
+    checkins,
     createdAt,
     updatedAt: isValidDateString(raw.updatedAt) ? raw.updatedAt : createdAt,
     completedAt: isValidDateString(raw.completedAt) ? raw.completedAt : null,
-    carriedOver: Boolean(raw.carriedOver)
+    carriedOver: type === 'long' ? false : Boolean(raw.carriedOver)
   };
 }
 
@@ -306,12 +318,28 @@ function findTask(id) {
   return state.tasks.find((task) => task.id === id) || null;
 }
 
+function isLongTask(task) {
+  return task.type === 'long';
+}
+
+function dailyTasks() {
+  return state.tasks.filter((task) => !isLongTask(task));
+}
+
 function activeTasks() {
-  return state.tasks.filter((task) => !task.completedAt);
+  return dailyTasks().filter((task) => !task.completedAt);
 }
 
 function completedTasks() {
-  return state.tasks.filter((task) => task.completedAt);
+  return dailyTasks().filter((task) => task.completedAt);
+}
+
+function activeLongTasks() {
+  return state.tasks.filter((task) => isLongTask(task) && !task.completedAt);
+}
+
+function completedLongTasks() {
+  return state.tasks.filter((task) => isLongTask(task) && task.completedAt);
 }
 
 function starredTasks() {
@@ -893,6 +921,19 @@ const dom = {
   completedToggle: document.getElementById('completed-toggle'),
   completedList: document.getElementById('completed-list'),
   completedCount: document.getElementById('completed-count'),
+  longList: document.getElementById('long-list'),
+  longCount: document.getElementById('long-count'),
+  longEmpty: document.getElementById('long-empty'),
+  longExpand: document.getElementById('long-expand'),
+  longAddToggle: document.getElementById('long-add-toggle'),
+  longAddForm: document.getElementById('long-add-form'),
+  longInput: document.getElementById('long-input'),
+  longDate: document.getElementById('long-date'),
+  longCancel: document.getElementById('long-cancel'),
+  longCompletedWrap: document.getElementById('long-completed-wrap'),
+  longCompletedToggle: document.getElementById('long-completed-toggle'),
+  longCompletedList: document.getElementById('long-completed-list'),
+  longCompletedCount: document.getElementById('long-completed-count'),
   statsGrid: document.getElementById('stats-grid'),
   heatmap: document.getElementById('heatmap'),
   heatmapReadout: document.getElementById('heatmap-readout'),
@@ -916,14 +957,15 @@ const dom = {
 const STAR_SVG = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3.6l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.5 9.8l5.9-.9z"></path></svg>';
 const CHECK_SVG = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>';
 const DELETE_SVG = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M5 7h14M10 7V5.5A1.5 1.5 0 0 1 11.5 4h1A1.5 1.5 0 0 1 14 5.5V7M7.5 7l.8 11.2A2 2 0 0 0 10.3 20h3.4a2 2 0 0 0 2-1.8L16.5 7"></path><path d="M10.5 11v5M13.5 11v5"></path></svg>';
+const EDIT_SVG = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l4.2-1 10-10a2.1 2.1 0 0 0-3-3l-10 10L4 20z"></path><path d="M13.5 6.5l3 3"></path></svg>';
 
 /* ========================================================================
  * 今日页渲染
  * ===================================================================== */
 function completedTodayTasks() {
   const today = todayLogicalKey();
-  return state.tasks
-    .filter((task) => task.completedAt && logicalDateKey(task.completedAt) === today)
+  return completedTasks()
+    .filter((task) => logicalDateKey(task.completedAt) === today)
     .sort((a, b) => new Date(b.completedAt) - new Date(a.completedAt));
 }
 
@@ -1046,8 +1088,8 @@ function renderProgress(active, doneToday) {
 function renderBanner() {
   const today = todayLogicalKey();
   const starred = starredTasks();
-  const doneStarred = state.tasks.filter((task) => {
-    return task.completedAt && task.starred && logicalDateKey(task.completedAt) === today;
+  const doneStarred = completedTasks().filter((task) => {
+    return task.starred && logicalDateKey(task.completedAt) === today;
   }).length;
   const dismissed = state.settings.bannerDismissedDate === today;
 
@@ -1078,6 +1120,164 @@ function focusEditingInput() {
   }
 }
 
+/* ========================================================================
+ * 最近待办（长期任务）
+ * ===================================================================== */
+function longDueInfo(task) {
+  if (!task.due) return { text: '未设截止', cls: 'pill' };
+  const dueKey = task.due.slice(0, 10);
+  const todayKey = dateKeyLocal(new Date());
+  const diff = Math.round((parseDateKey(dueKey).getTime() - parseDateKey(todayKey).getTime()) / 86400000);
+
+  if (diff < 0) return { text: `已过期 ${Math.abs(diff)} 天`, cls: 'pill pill-danger' };
+  if (diff === 0) return { text: '今天到期', cls: 'pill pill-danger' };
+  return { text: `还剩 ${diff} 天`, cls: 'pill' };
+}
+
+function longStreak(task) {
+  const checked = new Set(task.checkins || []);
+  let key = todayLogicalKey();
+  if (!checked.has(key)) key = addDaysToKey(key, -1);
+
+  let streak = 0;
+  while (checked.has(key)) {
+    streak += 1;
+    key = addDaysToKey(key, -1);
+    if (streak > 3650) break;
+  }
+  return streak;
+}
+
+function sortLongTasks(list) {
+  return [...list].sort((a, b) => {
+    const aDue = a.due ? dueEndTime(a.due) : Number.POSITIVE_INFINITY;
+    const bDue = b.due ? dueEndTime(b.due) : Number.POSITIVE_INFINITY;
+    if (aDue !== bDue) return aDue - bDue;
+    return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+  });
+}
+
+function longDotsHtml(task) {
+  const checked = new Set(task.checkins || []);
+  const today = todayLogicalKey();
+  let html = '';
+  for (let i = 6; i >= 0; i -= 1) {
+    const key = addDaysToKey(today, -i);
+    html += `<span class="long-dot${checked.has(key) ? ' is-on' : ''}" title="${formatMonthDay(key)}"></span>`;
+  }
+  return html;
+}
+
+function longItemHtml(task) {
+  if (ui.longEditingId === task.id) return longEditHtml(task);
+
+  const due = longDueInfo(task);
+  const checkedToday = (task.checkins || []).indexOf(todayLogicalKey()) !== -1;
+  const streak = longStreak(task);
+  const checkinCount = (task.checkins || []).length;
+
+  return `
+    <article class="long-item" data-id="${task.id}">
+      <div class="long-top">
+        <div class="long-main">
+          <h3 class="long-title">${escapeHtml(task.title)}</h3>
+          <div class="long-meta">
+            <span class="${due.cls}">${due.text}</span>
+            <span class="pill">${checkinCount ? `已推进 ${checkinCount} 天` : '尚未推进'}</span>
+            ${streak > 1 ? `<span class="pill">连续 ${streak} 天</span>` : ''}
+          </div>
+        </div>
+        <div class="long-actions">
+          <button type="button" class="task-icon-btn" data-action="edit" aria-label="编辑长期计划：${escapeHtml(task.title)}">${EDIT_SVG}</button>
+          <button type="button" class="task-icon-btn delete" data-action="delete" aria-label="删除长期计划：${escapeHtml(task.title)}">${DELETE_SVG}</button>
+        </div>
+      </div>
+      <div class="long-progress-row">
+        <div class="long-dots" aria-label="最近 7 天推进情况">${longDotsHtml(task)}</div>
+        <span class="long-dots-label">最近 7 天</span>
+      </div>
+      <div class="long-bottom">
+        <button type="button" class="checkin-btn${checkedToday ? ' is-checked' : ''}" data-action="checkin">
+          ${checkedToday ? '今日已推进' : '今天推进'}
+        </button>
+        <button type="button" class="long-complete" data-action="complete">完成计划</button>
+      </div>
+    </article>`;
+}
+
+function longEditHtml(task) {
+  const dueValue = task.due && /^\d{4}-\d{2}-\d{2}/.test(task.due) ? task.due.slice(0, 10) : '';
+  return `
+    <article class="long-item is-editing" data-id="${task.id}">
+      <input class="edit-input" id="long-edit-title-${task.id}" type="text" maxlength="120"
+             value="${escapeHtml(task.title)}" aria-label="长期任务标题">
+      <div class="long-edit-row">
+        <label class="long-date-label" for="long-edit-date-${task.id}">截止日期
+          <input class="long-date" id="long-edit-date-${task.id}" type="date" value="${dueValue}" aria-label="截止日期">
+        </label>
+        <span class="edit-spacer"></span>
+        <button type="button" class="soft-btn" data-action="cancel-edit">取消</button>
+        <button type="button" class="primary-btn" data-action="save-edit">保存</button>
+      </div>
+    </article>`;
+}
+
+function completedLongItemHtml(task) {
+  const completedKey = logicalDateKey(task.completedAt);
+  return `
+    <article class="long-item is-completed" data-id="${task.id}">
+      <div class="long-main">
+        <h3 class="long-title">${escapeHtml(task.title)}</h3>
+        <div class="long-meta">
+          <span class="pill">完成于 ${formatMonthDay(completedKey)}</span>
+          <span class="pill">共推进 ${(task.checkins || []).length} 天</span>
+        </div>
+      </div>
+      <button type="button" class="soft-btn restore-btn" data-action="restore">恢复</button>
+    </article>`;
+}
+
+function renderLongTasks() {
+  if (!dom.longList) return;
+
+  const active = sortLongTasks(activeLongTasks());
+  const completed = [...completedLongTasks()].sort((a, b) => new Date(b.completedAt) - new Date(a.completedAt));
+  const visible = ui.longExpanded ? active : active.slice(0, 5);
+
+  dom.longCount.textContent = String(active.length);
+  dom.longEmpty.hidden = active.length > 0;
+  dom.longEmpty.textContent = completed.length
+    ? '现在没有进行中的长期计划，完成的都在下面。'
+    : '还没有长期计划，添加一个像「复习」这样的目标吧';
+  dom.longList.innerHTML = visible.map(longItemHtml).join('');
+
+  dom.longExpand.hidden = active.length <= 5;
+  dom.longExpand.textContent = ui.longExpanded ? '收起' : `展开全部（${active.length}）`;
+
+  dom.longCompletedWrap.hidden = completed.length === 0;
+  dom.longCompletedCount.textContent = String(completed.length);
+  dom.longCompletedList.innerHTML = completed.map(completedLongItemHtml).join('');
+  dom.longCompletedList.hidden = !ui.longCompletedOpen;
+  dom.longCompletedToggle.classList.toggle('is-open', ui.longCompletedOpen);
+  dom.longCompletedToggle.setAttribute('aria-expanded', String(ui.longCompletedOpen));
+
+  focusLongEditingInput();
+}
+
+function focusLongEditingInput() {
+  if (!ui.longEditingId) return;
+  const input = document.getElementById(`long-edit-title-${ui.longEditingId}`);
+  if (input) {
+    input.focus();
+    const length = input.value.length;
+    try {
+      input.setSelectionRange(length, length);
+    } catch (err) {
+      /* 某些浏览器不支持，忽略 */
+    }
+  }
+}
+
 function renderGreeting() {
   const info = greetingInfo();
   const active = activeTasks();
@@ -1088,7 +1288,7 @@ function renderGreeting() {
   dom.greetingLabel.textContent = info.label;
 
   let summary;
-  if (!state.tasks.length) {
+  if (!active.length && !done.length) {
     summary = '今天还没有安排，先写下一件小事吧。';
   } else if (starred.length) {
     summary = `今天有 ${starred.length} 件必做，已完成 ${doneStarred} 件。`;
@@ -1127,6 +1327,7 @@ function renderPage() {
 
 function renderAll() {
   renderToday();
+  renderLongTasks();
   renderHistory();
   renderSettings();
   renderPage();
@@ -1154,8 +1355,10 @@ function addTask() {
   const task = {
     id: uid(),
     title: title.slice(0, 120),
+    type: 'daily',
     starred: dom.quickStar.classList.contains('is-on'),
     due: dom.quickDate.value || null,
+    checkins: [],
     createdAt: now,
     updatedAt: now,
     completedAt: null,
@@ -1284,6 +1487,233 @@ function saveEdit(id) {
 }
 
 /* ========================================================================
+ * 最近待办操作
+ * ===================================================================== */
+function closeLongAddForm() {
+  dom.longAddForm.hidden = true;
+  dom.longAddToggle.textContent = '添加';
+  dom.longInput.value = '';
+  dom.longDate.value = '';
+}
+
+function addLongTask() {
+  const title = dom.longInput.value.trim();
+  if (!title) {
+    dom.longAddForm.classList.remove('is-shaking');
+    void dom.longAddForm.offsetWidth;
+    dom.longAddForm.classList.add('is-shaking');
+    dom.longInput.focus();
+    return;
+  }
+
+  const now = new Date().toISOString();
+  const task = {
+    id: uid(),
+    title: title.slice(0, 120),
+    type: 'long',
+    starred: false,
+    due: dom.longDate.value || null,
+    checkins: [],
+    createdAt: now,
+    updatedAt: now,
+    completedAt: null,
+    carriedOver: false
+  };
+
+  state.tasks.push(task);
+  saveState();
+
+  closeLongAddForm();
+  ui.longExpanded = false;
+  renderLongTasks();
+
+  let row = dom.longList.querySelector(`[data-id="${task.id}"]`);
+  if (!row && activeLongTasks().length > 5) {
+    ui.longExpanded = true;
+    renderLongTasks();
+    row = dom.longList.querySelector(`[data-id="${task.id}"]`);
+  }
+  if (row) row.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  showToast('已添加到最近待办');
+}
+
+function checkInLongTask(id) {
+  const task = findTask(id);
+  if (!task || !isLongTask(task) || task.completedAt) return;
+
+  const today = todayLogicalKey();
+  if ((task.checkins || []).indexOf(today) !== -1) {
+    showToast('今天已经推进过啦', '撤销', () => {
+      const target = findTask(id);
+      if (!target) return;
+      target.checkins = target.checkins.filter((key) => key !== today);
+      target.updatedAt = new Date().toISOString();
+      saveState();
+      renderLongTasks();
+    }, 4000);
+    return;
+  }
+
+  task.checkins = (task.checkins || []).concat(today).sort();
+  task.updatedAt = new Date().toISOString();
+  saveState();
+  renderLongTasks();
+  triggerHappy();
+  setBubble('今天也推进了一点点，慢慢来就好。');
+
+  showToast('今天推进 +1', '撤销', () => {
+    const target = findTask(id);
+    if (!target) return;
+    target.checkins = target.checkins.filter((key) => key !== today);
+    target.updatedAt = new Date().toISOString();
+    saveState();
+    renderLongTasks();
+  }, 4000);
+}
+
+function completeLongTask(id) {
+  const task = findTask(id);
+  if (!task || !isLongTask(task) || task.completedAt) return;
+
+  const completedAt = new Date().toISOString();
+  task.completedAt = completedAt;
+  task.updatedAt = completedAt;
+  saveState();
+  renderLongTasks();
+  triggerHappy();
+  setBubble('这一程走完啦，辛苦你了。');
+
+  showToast('长期计划已完成', '撤销', () => {
+    const target = findTask(id);
+    if (!target) return;
+    target.completedAt = null;
+    target.updatedAt = new Date().toISOString();
+    saveState();
+    renderLongTasks();
+  }, 5000);
+}
+
+function restoreLongTask(id) {
+  const task = findTask(id);
+  if (!task || !isLongTask(task)) return;
+  task.completedAt = null;
+  task.updatedAt = new Date().toISOString();
+  saveState();
+  renderLongTasks();
+  showToast('已恢复到最近待办');
+}
+
+function deleteLongTask(id) {
+  const index = state.tasks.findIndex((task) => task.id === id);
+  if (index < 0) return;
+
+  const removed = state.tasks.splice(index, 1)[0];
+  if (ui.longEditingId === id) ui.longEditingId = null;
+  saveState();
+  renderLongTasks();
+
+  showToast('已删除 1 条长期计划', '撤销', () => {
+    state.tasks.splice(Math.min(index, state.tasks.length), 0, removed);
+    saveState();
+    renderLongTasks();
+  }, 5000);
+}
+
+function startLongEdit(id) {
+  if (!findTask(id)) return;
+  closeLongAddForm();
+  ui.longEditingId = id;
+  renderLongTasks();
+}
+
+function cancelLongEdit() {
+  ui.longEditingId = null;
+  renderLongTasks();
+}
+
+function saveLongEdit(id) {
+  const task = findTask(id);
+  if (!task || !isLongTask(task)) return;
+  const input = document.getElementById(`long-edit-title-${id}`);
+  const dateInput = document.getElementById(`long-edit-date-${id}`);
+  const title = input ? input.value.trim() : task.title;
+
+  if (!title) {
+    showToast('标题不能为空');
+    if (input) input.focus();
+    return;
+  }
+
+  task.title = title.slice(0, 120);
+  task.due = dateInput && dateInput.value ? dateInput.value : null;
+  task.updatedAt = new Date().toISOString();
+  ui.longEditingId = null;
+  saveState();
+  renderLongTasks();
+  showToast('已保存');
+}
+
+function handleLongAction(event) {
+  const actionEl = event.target.closest('[data-action]');
+  if (!actionEl) return;
+  const row = actionEl.closest('.long-item');
+  if (!row) return;
+
+  const id = row.dataset.id;
+  const action = actionEl.dataset.action;
+
+  if (action === 'checkin') checkInLongTask(id);
+  else if (action === 'complete') completeLongTask(id);
+  else if (action === 'delete') deleteLongTask(id);
+  else if (action === 'edit') startLongEdit(id);
+  else if (action === 'save-edit') saveLongEdit(id);
+  else if (action === 'cancel-edit') cancelLongEdit();
+  else if (action === 'restore') restoreLongTask(id);
+}
+
+function bindLongEvents() {
+  if (!dom.longList || !dom.longAddForm) return;
+
+  dom.longAddToggle.addEventListener('click', () => {
+    const open = dom.longAddForm.hidden;
+    dom.longAddForm.hidden = !open;
+    dom.longAddToggle.textContent = open ? '收起' : '添加';
+    if (open) dom.longInput.focus();
+  });
+
+  dom.longAddForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    addLongTask();
+  });
+
+  dom.longCancel.addEventListener('click', closeLongAddForm);
+
+  dom.longList.addEventListener('click', handleLongAction);
+  dom.longCompletedList.addEventListener('click', handleLongAction);
+
+  dom.longList.addEventListener('keydown', (event) => {
+    const row = event.target.closest('.long-item');
+    if (!row) return;
+    if (event.key === 'Enter' && event.target.classList.contains('edit-input')) {
+      event.preventDefault();
+      saveLongEdit(row.dataset.id);
+    } else if (event.key === 'Escape') {
+      cancelLongEdit();
+    }
+  });
+
+  dom.longExpand.addEventListener('click', () => {
+    ui.longExpanded = !ui.longExpanded;
+    renderLongTasks();
+  });
+
+  dom.longCompletedToggle.addEventListener('click', () => {
+    ui.longCompletedOpen = !ui.longCompletedOpen;
+    renderLongTasks();
+  });
+}
+
+/* ========================================================================
  * 跨天处理
  * ===================================================================== */
 function applyCarryOver() {
@@ -1291,7 +1721,7 @@ function applyCarryOver() {
   let changed = false;
 
   state.tasks.forEach((task) => {
-    if (!task.completedAt && !task.carriedOver && logicalDateKey(task.createdAt) < today) {
+    if (!isLongTask(task) && !task.completedAt && !task.carriedOver && logicalDateKey(task.createdAt) < today) {
       task.carriedOver = true;
       task.updatedAt = new Date().toISOString();
       changed = true;
@@ -1453,8 +1883,7 @@ function bindTodayEvents() {
  * ===================================================================== */
 function completedByDateMap() {
   const map = new Map();
-  state.tasks.forEach((task) => {
-    if (!task.completedAt) return;
+  completedTasks().forEach((task) => {
     const key = logicalDateKey(task.completedAt);
     if (!map.has(key)) map.set(key, []);
     map.get(key).push(task);
@@ -2078,6 +2507,7 @@ function init() {
 
   bindNavEvents();
   bindTodayEvents();
+  bindLongEvents();
   bindHistoryEvents();
   bindSettingsEvents();
   window.addEventListener('storage', onStorageSync);

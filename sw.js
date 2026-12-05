@@ -2,7 +2,7 @@
 
 /* 「今天也要好好的」Service Worker：缓存应用外壳，支持离线打开 */
 
-const CACHE_NAME = 'daily-checkin-v4';
+const CACHE_NAME = 'daily-checkin-v5';
 const APP_SHELL = [
   './',
   './index.html',

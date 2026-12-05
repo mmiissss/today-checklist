@@ -1,4 +1,5 @@
 {
+  "id": "./",
   "name": "今天也要好好的",
   "short_name": "今天也要好好的",
   "description": "可爱治愈的每日清单，打开就知道今天必须做什么。",
@@ -6,7 +7,9 @@
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
   "orientation": "portrait",
+  "prefer_related_applications": false,
   "background_color": "#FFF9F3",
   "theme_color": "#FFF9F3",
   "icons": [
