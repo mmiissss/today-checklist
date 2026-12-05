@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#FFF9F3">
+  <meta name="description" content="今天也要好好的：可爱治愈的每日清单，打开就知道今天必须做什么。">
+  <title>今天也要好好的</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/png" href="./icons/icon-192.png">
+  <link rel="apple-touch-icon" href="./icons/icon-192.png">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-screen-webfont@1.7.0/style.css">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div id="storage-warning" class="storage-warning" role="alert" hidden>
+    浏览器存储不可用，本次数据只保存在内存中，刷新会丢失。
+  </div>
+
+  <header class="app-header">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <circle cx="12" cy="12" r="3.2" fill="currentColor" stroke="none"></circle>
+          <path d="M12 4.2v2.2M12 17.6v2.2M4.2 12h2.2M17.6 12h2.2M6.6 6.6l1.6 1.6M15.8 15.8l1.6 1.6M17.4 6.6l-1.6 1.6M8.2 15.8l-1.6 1.6"></path>
+        </svg>
+      </span>
+      <h1>今天也要好好的</h1>
+    </div>
+    <nav class="top-nav" aria-label="主导航">
+      <button type="button" class="nav-btn is-active" data-page="today" aria-current="page">今日</button>
+      <button type="button" class="nav-btn" data-page="history">历史</button>
+      <button type="button" class="nav-btn" data-page="settings">设置</button>
+    </nav>
+  </header>
+
+  <main class="app-main">
+    <!-- 今日页 -->
+    <section id="view-today" class="view" data-view="today">
+      <div class="today-layout">
+        <aside class="card companion-card">
+          <div class="greeting-row">
+            <div>
+              <p class="greeting-label" id="greeting-label">早上好</p>
+              <p class="greeting-sub" id="greeting-sub">今天也要好好的</p>
+            </div>
+            <span class="mood-dot" id="mood-dot" aria-hidden="true"></span>
+          </div>
+
+          <div class="bubble" id="companion-bubble" aria-live="polite">团子正在伸懒腰……</div>
+
+          <div class="companion-stage" id="companion" data-expression="calm" role="button" tabindex="0" aria-label="团子，点击和我互动"></div>
+
+          <div class="progress-block">
+            <div class="progress-ring-wrap">
+              <svg class="progress-ring" viewBox="0 0 120 120" aria-hidden="true">
+                <circle class="ring-track" cx="60" cy="60" r="52"></circle>
+                <circle class="ring-value" id="ring-value" cx="60" cy="60" r="52"></circle>
+              </svg>
+              <div class="progress-center">
+                <span class="progress-number"><strong id="progress-done">0</strong><span class="progress-slash">/</span><span id="progress-total">0</span></span>
+                <span class="progress-label">已完成</span>
+              </div>
+            </div>
+            <div class="progress-copy">
+              <p class="progress-title">今日进度</p>
+              <p class="progress-note" id="progress-note">今天已完成 0 件，还剩 0 件</p>
+            </div>
+          </div>
+        </aside>
+
+        <div class="tasks-column">
+          <div class="banner" id="today-banner" hidden>
+            <div class="banner-text" id="banner-text"></div>
+            <div class="banner-actions">
+              <button type="button" class="banner-link" id="banner-view">查看</button>
+              <button type="button" class="banner-close" id="banner-close" aria-label="关闭今日提醒">×</button>
+            </div>
+          </div>
+
+          <form class="card quick-add" id="quick-add" autocomplete="off">
+            <div class="quick-input-wrap">
+              <input id="quick-input" class="quick-input" type="text" maxlength="120"
+                     placeholder="今天想完成点什么？回车添加" aria-label="添加今日任务">
+              <input id="quick-date" class="quick-date-native" type="date" tabindex="-1" aria-hidden="true">
+            </div>
+            <div class="quick-actions">
+              <button type="button" class="icon-btn star-btn" id="quick-star" aria-pressed="false" aria-label="把新任务标为今日必做">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
+                  <path d="M12 3.6l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.5 9.8l5.9-.9z"></path>
+                </svg>
+              </button>
+              <button type="button" class="icon-btn date-btn" id="quick-date-btn" aria-label="选择截止日期">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                  <rect x="3.5" y="5.5" width="17" height="15" rx="4"></rect>
+                  <path d="M8 3.5v4M16 3.5v4M3.5 10.5h17"></path>
+                </svg>
+              </button>
+              <button type="submit" class="add-btn">添加</button>
+            </div>
+            <p class="quick-date-hint" id="quick-date-hint" hidden>
+              <span id="quick-date-text"></span>
+              <button type="button" class="link-btn" id="quick-date-clear">清除</button>
+            </p>
+          </form>
+
+          <section class="card mustdo-card" id="mustdo-section">
+            <header class="section-head">
+              <h2>今日必做</h2>
+              <span class="count-chip" id="mustdo-count">0</span>
+            </header>
+            <div class="task-list" id="mustdo-list"></div>
+            <p class="empty-hint" id="mustdo-empty">把最重要的一件事标上星吧</p>
+          </section>
+
+          <section class="card all-tasks-card">
+            <header class="section-head">
+              <h2>全部任务</h2>
+              <span class="section-sub" id="active-summary">0 件待完成</span>
+            </header>
+            <div class="task-list" id="task-list"></div>
+            <div class="empty-state" id="today-empty" hidden>
+              <div class="empty-illustration" aria-hidden="true">
+                <svg viewBox="0 0 120 120" width="96" height="96" fill="none" stroke="#C9A88E" stroke-width="3" stroke-linecap="round">
+                  <ellipse cx="60" cy="66" rx="38" ry="36" fill="#FFF8EF"></ellipse>
+                  <circle cx="32" cy="38" r="13" fill="#FFF8EF"></circle>
+                  <circle cx="88" cy="38" r="13" fill="#FFF8EF"></circle>
+                  <circle cx="32" cy="38" r="6" fill="#FFB7A8" stroke="none"></circle>
+                  <circle cx="88" cy="38" r="6" fill="#FFB7A8" stroke="none"></circle>
+                  <circle cx="47" cy="62" r="5" fill="#4A4038" stroke="none"></circle>
+                  <circle cx="73" cy="62" r="5" fill="#4A4038" stroke="none"></circle>
+                  <path d="M54 76q6 7 12 0" fill="none"></path>
+                  <ellipse cx="39" cy="72" rx="8" ry="4" fill="#FFD9CF" stroke="none"></ellipse>
+                  <ellipse cx="81" cy="72" rx="8" ry="4" fill="#FFD9CF" stroke="none"></ellipse>
+                </svg>
+              </div>
+              <p class="empty-title">今天还没有安排</p>
+              <p class="empty-desc">先写下一件小事吧，团子在这里等你。</p>
+            </div>
+          </section>
+
+          <section class="card completed-section">
+            <button type="button" class="completed-toggle" id="completed-toggle" aria-expanded="false">
+              <span>已完成 <strong id="completed-count">0</strong> 条</span>
+              <svg class="chevron" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M6 9l6 6 6-6"></path>
+              </svg>
+            </button>
+            <div class="task-list completed-list" id="completed-list" hidden></div>
+          </section>
+        </div>
+      </div>
+    </section>
+
+    <!-- 历史页 -->
+    <section id="view-history" class="view" data-view="history" hidden>
+      <div class="page-head">
+        <h2>回顾一下</h2>
+        <p>每一个打勾，都算数。</p>
+      </div>
+
+      <div class="stats-grid" id="stats-grid"></div>
+
+      <section class="card heatmap-card">
+        <header class="section-head">
+          <h3>最近 12 周</h3>
+          <span class="section-sub" id="heatmap-readout">悬停或点击查看某一天</span>
+        </header>
+        <div class="heatmap-wrap">
+          <div class="heatmap-weekdays" aria-hidden="true">
+            <span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span>
+          </div>
+          <div class="heatmap" id="heatmap" role="grid" aria-label="最近十二周完成情况"></div>
+        </div>
+        <div class="heatmap-legend" aria-hidden="true">
+          <span>少</span>
+          <span class="legend-cell lv-0"></span>
+          <span class="legend-cell lv-1"></span>
+          <span class="legend-cell lv-2"></span>
+          <span class="legend-cell lv-3"></span>
+          <span>多</span>
+        </div>
+      </section>
+
+      <section class="card timeline-card">
+        <header class="section-head">
+          <h3>完成时间线</h3>
+          <button type="button" class="link-btn" id="clear-history-filter" hidden>显示全部</button>
+        </header>
+        <div id="timeline" class="timeline"></div>
+      </section>
+    </section>
+
+    <!-- 设置页 -->
+    <section id="view-settings" class="view" data-view="settings" hidden>
+      <div class="page-head">
+        <h2>设置</h2>
+        <p>都在本机，安安静静。</p>
+      </div>
+
+      <div class="settings-grid">
+        <section class="card settings-card">
+          <h3>提醒</h3>
+          <div class="setting-row">
+            <div class="setting-copy">
+              <p class="setting-title">页面打开时发送系统通知</p>
+              <p class="setting-desc" id="notify-desc">浏览器通知仅在页面打开时可靠，关闭页面后无法推送，这是浏览器的限制。</p>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="set-notifications">
+              <span class="switch-track" aria-hidden="true"></span>
+            </label>
+          </div>
+          <div class="setting-row">
+            <div class="setting-copy">
+              <p class="setting-title">每日提醒时间</p>
+              <p class="setting-desc">到点后，如果还有未完成的今日必做，团子会提醒你。</p>
+            </div>
+            <input type="time" id="set-reminder-time" class="time-input" aria-label="每日提醒时间">
+          </div>
+        </section>
+
+        <section class="card settings-card">
+          <h3>一天开始于</h3>
+          <div class="setting-row">
+            <div class="setting-copy">
+              <p class="setting-title">逻辑上的一天从几点开始</p>
+              <p class="setting-desc">凌晨完成的任务会算在习惯上的前一天。</p>
+            </div>
+            <select id="set-day-start" class="select-input" aria-label="一天开始时间"></select>
+          </div>
+        </section>
+
+        <section class="card settings-card">
+          <h3>数据</h3>
+          <div class="backup-tip" id="backup-tip" hidden>建议导出一次备份，防止清缓存后数据丢失。</div>
+          <div class="data-actions">
+            <button type="button" class="soft-btn" id="export-btn">导出备份</button>
+            <button type="button" class="soft-btn" id="import-btn">导入备份</button>
+            <button type="button" class="danger-btn" id="clear-btn">清除全部数据</button>
+            <input type="file" id="import-file" accept="application/json,.json" hidden>
+          </div>
+          <p class="setting-desc">上次备份：<span id="last-backup-text">还没有备份过</span></p>
+        </section>
+
+        <section class="card settings-card">
+          <h3>安装到手机</h3>
+          <ol class="install-list">
+            <li><strong>Android Chrome：</strong>右上角菜单 → 添加到主屏幕。</li>
+            <li><strong>iPhone Safari：</strong>底部分享按钮 → 添加到主屏幕。</li>
+            <li>需要先通过 https 或 localhost 打开页面，安装功能才可用。</li>
+          </ol>
+          <p class="setting-desc">本地模式：数据仅保存在当前设备，手机与电脑互不同步。</p>
+        </section>
+
+        <section class="card settings-card about-card">
+          <h3>关于</h3>
+          <p class="setting-desc">「今天也要好好的」v1.0.0</p>
+          <p class="setting-desc">所有数据仅保存在本机，不上传任何服务器。</p>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <nav class="bottom-nav" aria-label="底部导航">
+    <button type="button" class="bottom-btn is-active" data-page="today" aria-current="page">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M5 4.5h14a1.5 1.5 0 0 1 1.5 1.5v13a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 19V6A1.5 1.5 0 0 1 5 4.5z"></path>
+        <path d="M7.5 9h9M7.5 13h6M7.5 17h4"></path>
+      </svg>
+      <span>今日</span>
+    </button>
+    <button type="button" class="bottom-btn" data-page="history">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4 19V9M9.5 19V5M15 19v-7M20.5 19V8"></path>
+        <path d="M3 21h18"></path>
+      </svg>
+      <span>历史</span>
+    </button>
+    <button type="button" class="bottom-btn" data-page="settings">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="3.2"></circle>
+        <path d="M19 12a7 7 0 0 0-.1-1.2l2-1.5-2-3.4-2.3 1a7 7 0 0 0-2-1.2L14.3 3h-4.6l-.3 2.7a7 7 0 0 0-2 1.2l-2.3-1-2 3.4 2 1.5A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.5 2 3.4 2.3-1a7 7 0 0 0 2 1.2l.3 2.7h4.6l.3-2.7a7 7 0 0 0 2-1.2l2.3 1 2-3.4-2-1.5c.1-.4.1-.8.1-1.2z"></path>
+      </svg>
+      <span>设置</span>
+    </button>
+  </nav>
+
+  <div id="toast-stack" class="toast-stack" aria-live="polite" aria-atomic="false"></div>
+  <div id="modal-root"></div>
+  <div id="confetti-layer" class="confetti-layer" aria-hidden="true"></div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
