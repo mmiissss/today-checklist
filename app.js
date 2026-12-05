@@ -5,9 +5,30 @@
  * 结构：常量与状态 / 存储 / 工具 / 团子台词 / 渲染 / 事件 / 初始化
  * ===================================================================== */
 
+/* ===== 旧浏览器基础补丁 ===== */
+if (window.NodeList && !NodeList.prototype.forEach) {
+  NodeList.prototype.forEach = Array.prototype.forEach;
+}
+
+if (!Element.prototype.matches) {
+  Element.prototype.matches = Element.prototype.msMatchesSelector || Element.prototype.webkitMatchesSelector;
+}
+
+if (!Element.prototype.closest) {
+  Element.prototype.closest = function (selector) {
+    let node = this;
+    while (node && node.nodeType === 1) {
+      if (node.matches && node.matches(selector)) return node;
+      node = node.parentElement;
+    }
+    return null;
+  };
+}
+
 /* ===== 常量 ===== */
 const STORAGE_KEY = 'daily-checkin-v1';
-const APP_VERSION = '1.0.0';
+const BACKUP_KEY = 'daily-checkin-v1-backup';
+const APP_VERSION = '1.0.3';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const DEFAULT_SETTINGS = {
@@ -30,6 +51,7 @@ const ui = {
   newTaskId: null,
   historyDate: null,
   lastLine: {},
+  lastTip: null,
   companionTimer: null,
   happyTimer: null,
   reminderTimer: null,
@@ -61,6 +83,15 @@ function checkStorage() {
   return storageAvailable;
 }
 
+function normalizeReminderTime(value) {
+  const match = String(value || '').trim().match(/^(\d{1,2}):(\d{2})$/);
+  if (!match) return null;
+  const hour = Number(match[1]);
+  const minute = Number(match[2]);
+  if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return null;
+  return `${pad2(hour)}:${pad2(minute)}`;
+}
+
 function normalizeState(raw) {
   const base = createDefaultState();
   if (!raw || typeof raw !== 'object') return base;
@@ -68,9 +99,7 @@ function normalizeState(raw) {
   const settings = { ...DEFAULT_SETTINGS, ...(raw.settings || {}) };
   const hour = Number(settings.dayStartHour);
   settings.dayStartHour = Number.isInteger(hour) && hour >= 0 && hour <= 6 ? hour : 4;
-  if (typeof settings.reminderTime !== 'string' || !/^\d{2}:\d{2}$/.test(settings.reminderTime)) {
-    settings.reminderTime = '20:00';
-  }
+  settings.reminderTime = normalizeReminderTime(settings.reminderTime) || '20:00';
   settings.notifications = Boolean(settings.notifications);
   settings.lastBackupAt = typeof settings.lastBackupAt === 'string' ? settings.lastBackupAt : null;
   settings.bannerDismissedDate = typeof settings.bannerDismissedDate === 'string' ? settings.bannerDismissedDate : null;
@@ -108,20 +137,37 @@ function loadState() {
     showStorageWarning();
     return createDefaultState();
   }
+
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return createDefaultState();
-    return normalizeState(JSON.parse(raw));
+    if (raw) return normalizeState(JSON.parse(raw));
   } catch (err) {
-    console.warn('读取本地数据失败，已使用空数据。', err);
-    return createDefaultState();
+    console.warn('读取主数据失败，尝试本地备份。', err);
   }
+
+  try {
+    const backup = localStorage.getItem(BACKUP_KEY);
+    if (backup) {
+      const restored = normalizeState(JSON.parse(backup));
+      setTimeout(() => showToast('已从本地备份恢复设置和数据'), 600);
+      return restored;
+    }
+  } catch (err) {
+    console.warn('读取本地备份失败。', err);
+  }
+
+  return createDefaultState();
 }
 
 function saveState() {
   if (!storageAvailable) return;
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    const serialized = JSON.stringify(state);
+    const previous = localStorage.getItem(STORAGE_KEY);
+    if (previous && previous !== serialized) {
+      localStorage.setItem(BACKUP_KEY, previous);
+    }
+    localStorage.setItem(STORAGE_KEY, serialized);
   } catch (err) {
     showToast('保存失败，请检查浏览器存储空间');
   }
@@ -136,7 +182,7 @@ function showStorageWarning() {
  * 时间与日期
  * ===================================================================== */
 function pad2(n) {
-  return String(n).padStart(2, '0');
+  return n < 10 ? '0' + n : String(n);
 }
 
 function dateKeyLocal(date) {
@@ -244,6 +290,16 @@ function pickLine(group) {
   const line = pool[Math.floor(Math.random() * pool.length)];
   ui.lastLine[group] = line;
   return line;
+}
+
+function pickTip() {
+  const group = greetingInfo().group;
+  const pool = (TIPS[group] || []).concat(TIPS.any);
+  let candidates = pool.filter((tip) => tip !== ui.lastTip);
+  if (!candidates.length) candidates = pool;
+  const tip = candidates[Math.floor(Math.random() * candidates.length)];
+  ui.lastTip = tip;
+  return tip;
 }
 
 function findTask(id) {
@@ -375,6 +431,59 @@ const LINES = {
     '其实……团子最喜欢你认真打勾的样子。',
     '偷偷告诉你，今天也是值得被记住的一天。',
     '谢谢你今天也没有放弃，团子都看见了。'
+  ]
+};
+
+/* 团子的温馨提示：按时段挑选，另加一组通用提示 */
+const TIPS = {
+  morning: [
+    '先喝一杯温水，胃和嗓子都会舒服一点',
+    '别忘了吃早饭，空着肚子忙容易没力气',
+    '出门前看一眼天气，别让自己着凉',
+    '早上光线好，把最费脑的事放在上午吧',
+    '先伸个懒腰，再开始也不迟'
+  ],
+  noon: [
+    '到饭点了，先吃饭，任务真的不会跑',
+    '吃完饭坐一会儿再继续，不用马上回到屏幕前',
+    '中午眯十分钟，下午会清醒很多',
+    '记得喝口水，上午说的话有点多吧',
+    '别随便对付午饭，胃会记得的'
+  ],
+  afternoon: [
+    '眼睛看屏幕久了，看看窗外十秒再回来',
+    '站起来走两步，肩膀和腰都会松一点',
+    '下午容易困，喝口水，慢慢来',
+    '手指打字累了，转一转手腕',
+    '如果有点烦，先深呼吸三次'
+  ],
+  evening: [
+    '晚饭别吃太撑，睡前会轻松一点',
+    '今天已经做得够多了，剩下的可以留给明天',
+    '把灯光调暖一点，眼睛会舒服些',
+    '坐了一天，靠墙站一会儿，伸伸背',
+    '回家路上慢一点，不差这几分钟'
+  ],
+  night: [
+    '该准备睡了，手机放远一点吧',
+    '睡前喝一小口水就好，别喝太多',
+    '明天的事交给明天的你，先睡吧',
+    '把屏幕调暗一点，眼睛也该休息了',
+    '如果还在忙，做完手上这一件就收工吧'
+  ],
+  any: [
+    '先喝口水吧，温的更好',
+    '肩膀是不是有点紧？耸一耸，再放下来',
+    '深呼吸三次，再继续也不迟',
+    '坐久了就站起来走两步，团子等你回来',
+    '别憋着，去趟洗手间再回来',
+    '腰后面垫个小靠垫会舒服一点',
+    '今天晒太阳了吗？没有的话去窗边站一会儿',
+    '再忙也要吃口东西，别空着肚子硬撑',
+    '手腕酸的话，停下来转一转',
+    '如果今天很难，就先完成最小的一件',
+    '完成一件就伸个懒腰，别一直绷着',
+    '水杯空了就去接一杯，顺便走两步'
   ]
 };
 
@@ -641,8 +750,13 @@ function onCompanionClick() {
     return;
   }
 
-  setExpression('surprised', 2000);
-  setBubble(pickLine('surprised'));
+  if (Math.random() < 0.55) {
+    setExpression('happy', 2200);
+    setBubble(`团子小提示：${pickTip()}`);
+  } else {
+    setExpression('surprised', 2000);
+    setBubble(pickLine('surprised'));
+  }
 }
 
 /* ========================================================================
@@ -766,7 +880,6 @@ const dom = {
   quickInput: document.getElementById('quick-input'),
   quickStar: document.getElementById('quick-star'),
   quickDate: document.getElementById('quick-date'),
-  quickDateBtn: document.getElementById('quick-date-btn'),
   quickDateHint: document.getElementById('quick-date-hint'),
   quickDateText: document.getElementById('quick-date-text'),
   quickDateClear: document.getElementById('quick-date-clear'),
@@ -795,6 +908,7 @@ const dom = {
   importBtn: document.getElementById('import-btn'),
   importFile: document.getElementById('import-file'),
   clearBtn: document.getElementById('clear-btn'),
+  copyLinkBtn: document.getElementById('copy-link-btn'),
   toastStack: document.getElementById('toast-stack'),
   confettiLayer: document.getElementById('confetti-layer')
 };
@@ -946,7 +1060,7 @@ function updateQuickDateHint() {
   dom.quickDateHint.hidden = !value;
   if (value) {
     const label = dueLabel(value);
-    dom.quickDateText.textContent = label.includes('截止') ? label : `截止 ${label}`;
+    dom.quickDateText.textContent = label.indexOf('截止') !== -1 ? label : `截止 ${label}`;
   }
 }
 
@@ -984,7 +1098,11 @@ function renderGreeting() {
     summary = `今天有 ${active.length} 件待办，还没有标必做。`;
   }
 
-  setBubble(`${pickLine(info.group)}。${summary}`, false);
+  let bubble = `${pickLine(info.group)}。${summary}`;
+  if (Math.random() < 0.4) {
+    bubble += ` 团子小提示：${pickTip()}`;
+  }
+  setBubble(bubble, false);
 }
 
 function renderPage() {
@@ -1276,18 +1394,6 @@ function bindTodayEvents() {
     setQuickStar(!dom.quickStar.classList.contains('is-on'));
   });
 
-  dom.quickDateBtn.addEventListener('click', () => {
-    if (typeof dom.quickDate.showPicker === 'function') {
-      try {
-        dom.quickDate.showPicker();
-        return;
-      } catch (err) {
-        /* 回退到 click */
-      }
-    }
-    dom.quickDate.click();
-  });
-
   dom.quickDate.addEventListener('change', updateQuickDateHint);
   dom.quickDateClear.addEventListener('click', () => {
     dom.quickDate.value = '';
@@ -1334,7 +1440,11 @@ function bindTodayEvents() {
   });
 
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) handleDayChange();
+    if (document.hidden) {
+      saveState();
+      return;
+    }
+    handleDayChange();
   });
 }
 
@@ -1513,22 +1623,42 @@ function bindHistoryEvents() {
 /* ========================================================================
  * 设置页
  * ===================================================================== */
-function renderSettings() {
-  const supported = 'Notification' in window;
-  const granted = supported && Notification.permission === 'granted';
+function getNotificationPermission() {
+  try {
+    if (!('Notification' in window)) return 'unsupported';
+    return Notification.permission || 'default';
+  } catch (err) {
+    return 'unsupported';
+  }
+}
 
-  dom.notifyToggle.checked = Boolean(state.settings.notifications) && granted;
+function renderSettings() {
+  const permission = getNotificationPermission();
+  const supported = permission !== 'unsupported';
+  const wantNotify = Boolean(state.settings.notifications);
+
+  dom.notifyToggle.checked = wantNotify && permission === 'granted';
   dom.notifyToggle.disabled = !supported;
-  dom.notifyDesc.textContent = supported
-    ? '浏览器通知仅在页面打开时可靠，关闭页面后无法推送，这是浏览器的限制。'
-    : '当前浏览器不支持系统通知，打开页面时的今日提醒仍然可用。';
+  if (!supported) {
+    dom.notifyDesc.textContent = '当前浏览器不支持系统通知，打开页面时的今日提醒仍然可用。';
+  } else if (permission === 'denied') {
+    dom.notifyDesc.textContent = '通知权限被浏览器拒绝，请在浏览器设置中允许通知后再开启。打开页面时的今日提醒仍然可用。';
+  } else if (permission === 'granted') {
+    dom.notifyDesc.textContent = '浏览器通知仅在页面打开时可靠；部分手机浏览器可能限制通知，顶部提醒始终可用。';
+  } else if (wantNotify) {
+    dom.notifyDesc.textContent = '已保存开启偏好，但还没有通知权限；点一下开关重新授权即可。';
+  } else {
+    dom.notifyDesc.textContent = '开启后会请求通知权限；浏览器通知仅在页面打开时可靠，顶部提醒始终可用。';
+  }
 
   dom.reminderTime.value = state.settings.reminderTime;
 
   if (!dom.dayStart.options.length) {
-    dom.dayStart.innerHTML = Array.from({ length: 7 }, (_, hour) => {
-      return `<option value="${hour}">${pad2(hour)}:00</option>`;
-    }).join('');
+    let options = '';
+    for (let hour = 0; hour < 7; hour += 1) {
+      options += `<option value="${hour}">${pad2(hour)}:00</option>`;
+    }
+    dom.dayStart.innerHTML = options;
   }
   dom.dayStart.value = String(state.settings.dayStartHour);
 
@@ -1541,31 +1671,61 @@ function renderSettings() {
     : '还没有备份过';
 }
 
+function handleNotificationPermission(permission) {
+  if (permission === 'granted') {
+    state.settings.notifications = true;
+    saveState();
+    scheduleReminder();
+    showToast('提醒已开启');
+  } else {
+    state.settings.notifications = false;
+    dom.notifyToggle.checked = false;
+    saveState();
+    showToast('没有拿到通知权限，可以稍后在浏览器设置里开启');
+  }
+}
+
+function requestNotificationPermission() {
+  if (getNotificationPermission() === 'unsupported') {
+    dom.notifyToggle.checked = false;
+    showToast('当前浏览器不支持系统通知');
+    return;
+  }
+
+  let settled = false;
+  const handle = (permission) => {
+    if (settled) return;
+    settled = true;
+    handleNotificationPermission(permission);
+  };
+
+  try {
+    const result = Notification.requestPermission(handle);
+    if (result && typeof result.then === 'function') {
+      result.then(handle).catch(() => handle('denied'));
+    }
+  } catch (err) {
+    handle('denied');
+  }
+}
+
 function onNotifyToggle() {
-  if (!('Notification' in window)) {
+  const permission = getNotificationPermission();
+  if (permission === 'unsupported') {
     dom.notifyToggle.checked = false;
     showToast('当前浏览器不支持系统通知');
     return;
   }
 
   if (dom.notifyToggle.checked) {
-    Notification.requestPermission().then((permission) => {
-      if (permission === 'granted') {
-        state.settings.notifications = true;
-        saveState();
-        scheduleReminder();
-        showToast('提醒已开启');
-      } else {
-        state.settings.notifications = false;
-        dom.notifyToggle.checked = false;
-        saveState();
-        showToast('没有拿到通知权限，可以稍后在浏览器设置里开启');
-      }
-    }).catch(() => {
-      state.settings.notifications = false;
-      dom.notifyToggle.checked = false;
+    if (permission === 'granted') {
+      state.settings.notifications = true;
       saveState();
-    });
+      scheduleReminder();
+      showToast('提醒已开启');
+      return;
+    }
+    requestNotificationPermission();
   } else {
     state.settings.notifications = false;
     saveState();
@@ -1577,25 +1737,90 @@ function onNotifyToggle() {
   }
 }
 
+function legacyCopyText(text) {
+  try {
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.setAttribute('readonly', '');
+    area.style.position = 'fixed';
+    area.style.left = '-9999px';
+    document.body.appendChild(area);
+    area.select();
+    const ok = document.execCommand('copy');
+    area.remove();
+    return ok;
+  } catch (err) {
+    return false;
+  }
+}
+
+function copyInstallLink() {
+  const url = window.location.href;
+  const success = () => showToast('安装链接已复制，发给朋友吧');
+  const failure = () => showToast('复制失败，请手动复制地址栏链接');
+
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(url).then(success).catch(() => {
+      if (legacyCopyText(url)) success();
+      else failure();
+    });
+  } else if (legacyCopyText(url)) {
+    success();
+  } else {
+    failure();
+  }
+}
+
+function onReminderTimeChange(showMessage) {
+  const value = normalizeReminderTime(dom.reminderTime.value);
+  if (!value) {
+    if (showMessage) showToast('时间格式应为 HH:mm');
+    return;
+  }
+  if (showMessage) dom.reminderTime.value = value;
+  if (state.settings.reminderTime === value) return;
+
+  state.settings.reminderTime = value;
+  saveState();
+  scheduleReminder();
+  if (showMessage) showToast(`提醒时间已设为 ${value}`);
+}
+
+function onDayStartChange() {
+  const hour = Number(dom.dayStart.value);
+  if (!Number.isInteger(hour) || hour < 0 || hour > 6) return;
+  if (state.settings.dayStartHour === hour) return;
+
+  state.settings.dayStartHour = hour;
+  saveState();
+  applyCarryOver();
+  renderAll();
+  showToast(`一天从 ${pad2(hour)}:00 开始`);
+}
+
+function onStorageSync(event) {
+  if (event.key !== STORAGE_KEY || !event.newValue) return;
+  try {
+    const next = normalizeState(JSON.parse(event.newValue));
+    next.lastLogicalDate = todayLogicalKey();
+    state = next;
+    ui.editingId = null;
+    renderAll();
+    renderGreeting();
+    scheduleReminder();
+  } catch (err) {
+    console.warn('同步其他窗口的设置失败。', err);
+  }
+}
+
 function bindSettingsEvents() {
   dom.notifyToggle.addEventListener('change', onNotifyToggle);
 
-  dom.reminderTime.addEventListener('change', () => {
-    const value = dom.reminderTime.value;
-    if (!/^\d{2}:\d{2}$/.test(value)) return;
-    state.settings.reminderTime = value;
-    saveState();
-    scheduleReminder();
-    showToast(`提醒时间已设为 ${value}`);
-  });
+  dom.reminderTime.addEventListener('input', () => onReminderTimeChange(false));
+  dom.reminderTime.addEventListener('change', () => onReminderTimeChange(true));
 
-  dom.dayStart.addEventListener('change', () => {
-    state.settings.dayStartHour = Number(dom.dayStart.value);
-    saveState();
-    applyCarryOver();
-    renderAll();
-    showToast(`一天从 ${pad2(state.settings.dayStartHour)}:00 开始`);
-  });
+  dom.dayStart.addEventListener('change', onDayStartChange);
+  dom.dayStart.addEventListener('input', onDayStartChange);
 
   dom.exportBtn.addEventListener('click', exportBackup);
   dom.importBtn.addEventListener('click', () => dom.importFile.click());
@@ -1605,6 +1830,9 @@ function bindSettingsEvents() {
     dom.importFile.value = '';
   });
   dom.clearBtn.addEventListener('click', confirmClearData);
+  if (dom.copyLinkBtn) {
+    dom.copyLinkBtn.addEventListener('click', copyInstallLink);
+  }
 }
 
 /* ========================================================================
@@ -1705,8 +1933,9 @@ function overwriteImport(tasks, importedSettings) {
     if (Number.isInteger(hour) && hour >= 0 && hour <= 6) {
       state.settings.dayStartHour = hour;
     }
-    if (typeof importedSettings.reminderTime === 'string' && /^\d{2}:\d{2}$/.test(importedSettings.reminderTime)) {
-      state.settings.reminderTime = importedSettings.reminderTime;
+    const importedTime = normalizeReminderTime(importedSettings.reminderTime);
+    if (importedTime) {
+      state.settings.reminderTime = importedTime;
     }
     if (typeof importedSettings.notifications === 'boolean') {
       state.settings.notifications = importedSettings.notifications;
@@ -1732,6 +1961,11 @@ function confirmClearData() {
           state = createDefaultState();
           state.lastLogicalDate = todayLogicalKey();
           saveState();
+          try {
+            localStorage.removeItem(BACKUP_KEY);
+          } catch (err) {
+            /* 存储不可用时忽略 */
+          }
           ui.editingId = null;
           ui.historyDate = null;
           renderAll();
@@ -1748,7 +1982,7 @@ function confirmClearData() {
  * ===================================================================== */
 function fireReminder() {
   if (!state.settings.notifications) return;
-  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  if (getNotificationPermission() !== 'granted') return;
 
   const pending = starredTasks().length;
   if (!pending) return;
@@ -1810,6 +2044,21 @@ function bindNavEvents() {
   });
 }
 
+function applyCompatibilityClasses() {
+  try {
+    const probe = document.createElement('div');
+    probe.style.cssText = 'display:flex;flex-direction:column;row-gap:1px;position:absolute;visibility:hidden;';
+    probe.appendChild(document.createElement('div'));
+    probe.appendChild(document.createElement('div'));
+    document.body.appendChild(probe);
+    const supported = probe.scrollHeight === 1;
+    probe.remove();
+    if (!supported) document.body.classList.add('no-flex-gap');
+  } catch (err) {
+    /* 检测失败时保持默认样式 */
+  }
+}
+
 function registerServiceWorker() {
   if (!('serviceWorker' in navigator) || location.protocol === 'file:') return;
   window.addEventListener('load', () => {
@@ -1823,11 +2072,7 @@ function init() {
   state = loadState();
   state.lastLogicalDate = todayLogicalKey();
 
-  if (state.settings.notifications && 'Notification' in window && Notification.permission !== 'granted') {
-    state.settings.notifications = false;
-    saveState();
-  }
-
+  applyCompatibilityClasses();
   applyCarryOver();
   injectCompanion();
 
@@ -1835,6 +2080,8 @@ function init() {
   bindTodayEvents();
   bindHistoryEvents();
   bindSettingsEvents();
+  window.addEventListener('storage', onStorageSync);
+  window.addEventListener('pagehide', saveState);
 
   renderAll();
   renderGreeting();

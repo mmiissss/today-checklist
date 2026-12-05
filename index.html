@@ -5,11 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#FFF9F3">
   <meta name="description" content="今天也要好好的：可爱治愈的每日清单，打开就知道今天必须做什么。">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="今天也要好好的">
+  <meta name="format-detection" content="telephone=no">
   <title>今天也要好好的</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/png" href="./icons/icon-192.png">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-screen-webfont@1.7.0/style.css">
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
@@ -82,7 +86,6 @@
             <div class="quick-input-wrap">
               <input id="quick-input" class="quick-input" type="text" maxlength="120"
                      placeholder="今天想完成点什么？回车添加" aria-label="添加今日任务">
-              <input id="quick-date" class="quick-date-native" type="date" tabindex="-1" aria-hidden="true">
             </div>
             <div class="quick-actions">
               <button type="button" class="icon-btn star-btn" id="quick-star" aria-pressed="false" aria-label="把新任务标为今日必做">
@@ -90,12 +93,13 @@
                   <path d="M12 3.6l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.5 9.8l5.9-.9z"></path>
                 </svg>
               </button>
-              <button type="button" class="icon-btn date-btn" id="quick-date-btn" aria-label="选择截止日期">
+              <label class="icon-btn date-btn" aria-label="选择截止日期">
                 <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
                   <rect x="3.5" y="5.5" width="17" height="15" rx="4"></rect>
                   <path d="M8 3.5v4M16 3.5v4M3.5 10.5h17"></path>
                 </svg>
-              </button>
+                <input id="quick-date" class="quick-date-native" type="date" aria-label="选择截止日期">
+              </label>
               <button type="submit" class="add-btn">添加</button>
             </div>
             <p class="quick-date-hint" id="quick-date-hint" hidden>
@@ -245,17 +249,22 @@
 
         <section class="card settings-card">
           <h3>安装到手机</h3>
+          <p class="setting-desc">请先在手机浏览器中打开链接。微信、QQ 内打开时，需先点右上角「在浏览器中打开」。</p>
           <ol class="install-list">
-            <li><strong>Android Chrome：</strong>右上角菜单 → 添加到主屏幕。</li>
+            <li><strong>华为浏览器：</strong>底部菜单 → 添加到桌面。</li>
+            <li><strong>vivo / OPPO / 小米浏览器：</strong>底部菜单 → 添加到桌面。</li>
+            <li><strong>Android Chrome / Edge：</strong>右上角菜单 → 安装应用 / 添加到主屏幕。</li>
             <li><strong>iPhone Safari：</strong>底部分享按钮 → 添加到主屏幕。</li>
-            <li>需要先通过 https 或 localhost 打开页面，安装功能才可用。</li>
           </ol>
+          <div class="data-actions">
+            <button type="button" class="soft-btn" id="copy-link-btn">复制安装链接</button>
+          </div>
           <p class="setting-desc">本地模式：数据仅保存在当前设备，手机与电脑互不同步。</p>
         </section>
 
         <section class="card settings-card about-card">
           <h3>关于</h3>
-          <p class="setting-desc">「今天也要好好的」v1.0.0</p>
+          <p class="setting-desc">「今天也要好好的」v1.0.3</p>
           <p class="setting-desc">所有数据仅保存在本机，不上传任何服务器。</p>
         </section>
       </div>

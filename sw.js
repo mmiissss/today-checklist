@@ -2,7 +2,7 @@
 
 /* 「今天也要好好的」Service Worker：缓存应用外壳，支持离线打开 */
 
-const CACHE_NAME = 'daily-checkin-v1';
+const CACHE_NAME = 'daily-checkin-v4';
 const APP_SHELL = [
   './',
   './index.html',
@@ -16,7 +16,10 @@ const APP_SHELL = [
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then((cache) => cache.addAll(APP_SHELL))
+      .then((cache) => {
+        // 逐个缓存，单个文件失败不影响整体安装
+        return Promise.all(APP_SHELL.map((url) => cache.add(url).catch(() => null)));
+      })
       .then(() => self.skipWaiting())
   );
 });
@@ -37,8 +40,17 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
 
   if (request.mode === 'navigate') {
+    // 在线时优先取最新页面，离线时回退到缓存
     event.respondWith(
-      caches.match('./index.html').then((cached) => cached || fetch(request))
+      fetch(request)
+        .then((response) => {
+          if (response && response.status === 200) {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', copy));
+          }
+          return response;
+        })
+        .catch(() => caches.match('./index.html'))
     );
     return;
   }
