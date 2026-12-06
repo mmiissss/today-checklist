@@ -911,10 +911,6 @@ const dom = {
   importFile: document.getElementById('import-file'),
   clearBtn: document.getElementById('clear-btn'),
   copyLinkBtn: document.getElementById('copy-link-btn'),
-  installBtn: document.getElementById('install-btn'),
-  installBanner: document.getElementById('install-banner'),
-  installAccept: document.getElementById('install-accept'),
-  installDismiss: document.getElementById('install-dismiss'),
   toastStack: document.getElementById('toast-stack'),
   confettiLayer: document.getElementById('confetti-layer')
 };
@@ -1780,7 +1776,7 @@ function copyInstallLink() {
 }
 
 /* ========================================================================
- * 添加到桌面（PWA 安装提示）
+ * 添加到桌面：仅使用浏览器系统原生安装提示，不做任何自定义弹窗
  * ===================================================================== */
 let deferredInstallPrompt = null;
 
@@ -1794,79 +1790,37 @@ function isAppInstalled() {
   }
 }
 
-function isIOSDevice() {
-  return /iphone|ipad|ipod/i.test(window.navigator.userAgent || '');
-}
-
-function showInstallBanner() {
-  if (!dom.installBanner) return;
-  if (isAppInstalled()) return;
+function tryNativeInstallPrompt() {
+  if (!deferredInstallPrompt || isAppInstalled()) return;
+  const promptEvent = deferredInstallPrompt;
+  deferredInstallPrompt = null;
   try {
-    if (window.sessionStorage.getItem('install-banner-dismissed') === '1') return;
-  } catch (err) {}
-  dom.installBanner.hidden = false;
-}
-
-function hideInstallBanner(remember) {
-  if (dom.installBanner) dom.installBanner.hidden = true;
-  if (remember) {
-    try { window.sessionStorage.setItem('install-banner-dismissed', '1'); } catch (err) {}
-  }
-}
-
-function triggerInstall() {
-  if (isAppInstalled()) {
-    hideInstallBanner(true);
-    showToast('已经在桌面啦');
-    return;
-  }
-
-  if (deferredInstallPrompt) {
-    const promptEvent = deferredInstallPrompt;
-    deferredInstallPrompt = null;
-    try {
-      promptEvent.prompt();
-      if (promptEvent.userChoice && typeof promptEvent.userChoice.then === 'function') {
-        promptEvent.userChoice.then((choice) => {
-          if (choice && choice.outcome === 'accepted') showToast('已添加到桌面');
-          hideInstallBanner(true);
-        }).catch(() => hideInstallBanner(true));
-      } else {
-        hideInstallBanner(true);
-      }
-    } catch (err) {
-      showInstallBanner();
+    promptEvent.prompt();
+    if (promptEvent.userChoice && typeof promptEvent.userChoice.then === 'function') {
+      promptEvent.userChoice.then((choice) => {
+        if (choice && choice.outcome === 'accepted') showToast('已添加到桌面');
+      }).catch(() => {});
     }
-    return;
-  }
-
-  if (isIOSDevice()) {
-    showToast('点 Safari 底部「分享」→「添加到主屏幕」');
-  } else {
-    showToast('请用浏览器菜单里的「添加到桌面 / 发送到桌面」');
-  }
-  hideInstallBanner(true);
+  } catch (err) {}
 }
 
 function bindInstallEvents() {
   window.addEventListener('beforeinstallprompt', (event) => {
     event.preventDefault();
     deferredInstallPrompt = event;
-    showInstallBanner();
-    setTimeout(() => {
-      if (deferredInstallPrompt && !isAppInstalled()) triggerInstall();
-    }, 1200);
   });
+
+  // 浏览器要求用户手势才允许弹系统安装框：首次触摸/点击页面时自动弹出
+  const onFirstGesture = () => {
+    if (deferredInstallPrompt) tryNativeInstallPrompt();
+  };
+  window.addEventListener('pointerdown', onFirstGesture);
+  window.addEventListener('touchstart', onFirstGesture);
 
   window.addEventListener('appinstalled', () => {
     deferredInstallPrompt = null;
-    hideInstallBanner(true);
     showToast('已添加到桌面');
   });
-
-  if (dom.installAccept) dom.installAccept.addEventListener('click', triggerInstall);
-  if (dom.installDismiss) dom.installDismiss.addEventListener('click', () => hideInstallBanner(true));
-  if (dom.installBtn) dom.installBtn.addEventListener('click', triggerInstall);
 }
 
 function onReminderTimeChange(showMessage) {
@@ -2194,9 +2148,6 @@ function init() {
   scheduleReminder();
   registerServiceWorker();
   bindInstallEvents();
-  setTimeout(() => {
-    if (!deferredInstallPrompt) showInstallBanner();
-  }, 2500);
 
   setInterval(() => {
     handleDayChange();
