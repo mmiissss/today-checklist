@@ -249,16 +249,12 @@
 
         <section class="card settings-card">
           <h3>安装到手机</h3>
-          <p class="setting-desc">请先在手机浏览器中打开链接。微信、QQ 内打开时，需先点右上角「在浏览器中打开」。</p>
-          <ol class="install-list">
-            <li><strong>华为浏览器：</strong>底部菜单 → 添加到桌面。</li>
-            <li><strong>vivo / OPPO / 小米浏览器：</strong>底部菜单 → 添加到桌面。</li>
-            <li><strong>Android Chrome / Edge：</strong>右上角菜单 → 安装应用 / 添加到主屏幕。</li>
-            <li><strong>iPhone Safari：</strong>底部分享按钮 → 添加到主屏幕。</li>
-          </ol>
+          <p class="setting-desc">点下面按钮，按浏览器提示添加到桌面。数据只保存在本机。</p>
           <div class="data-actions">
+            <button type="button" class="primary-btn" id="install-btn">添加到桌面</button>
             <button type="button" class="soft-btn" id="copy-link-btn">复制安装链接</button>
           </div>
+          <p class="setting-desc">没弹出安装框时：iPhone 用 Safari 底部「分享 → 添加到主屏幕」；其它手机用浏览器菜单里的「添加到桌面 / 发送到桌面」。</p>
           <p class="setting-desc">本地模式：数据仅保存在当前设备，手机与电脑互不同步。</p>
         </section>
 
@@ -296,6 +292,18 @@
   </nav>
 
   <div id="toast-stack" class="toast-stack" aria-live="polite" aria-atomic="false"></div>
+
+  <div id="install-banner" class="install-banner" role="dialog" aria-label="添加到桌面" hidden>
+    <img class="install-icon" src="./icons/icon-192.png" alt="" width="52" height="52">
+    <div class="install-text">
+      <strong>今天也要好好的</strong>
+      <span>添加到桌面，点开就能用</span>
+    </div>
+    <div class="install-actions">
+      <button type="button" class="install-cancel" id="install-dismiss">取消</button>
+      <button type="button" class="install-ok" id="install-accept">添加</button>
+    </div>
+  </div>
   <div id="modal-root"></div>
   <div id="confetti-layer" class="confetti-layer" aria-hidden="true"></div>
 
