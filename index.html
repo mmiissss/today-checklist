@@ -117,36 +117,6 @@
             <p class="empty-hint" id="mustdo-empty">把最重要的一件事标上星吧</p>
           </section>
 
-          <section class="card long-card" id="long-section">
-            <header class="section-head">
-              <h2>最近待办</h2>
-              <span class="count-chip" id="long-count">0</span>
-              <button type="button" class="link-btn long-add-toggle" id="long-add-toggle">添加</button>
-            </header>
-            <form class="long-add-form" id="long-add-form" autocomplete="off" hidden>
-              <input class="long-input" id="long-input" type="text" maxlength="120"
-                     placeholder="比如：复习高数、准备考试" aria-label="长期任务名称">
-              <div class="long-add-row">
-                <label class="long-date-label" for="long-date">截止日期（可选）</label>
-                <input class="long-date" id="long-date" type="date" aria-label="截止日期">
-                <button type="submit" class="primary-btn">添加</button>
-                <button type="button" class="soft-btn" id="long-cancel">取消</button>
-              </div>
-            </form>
-            <div class="long-list" id="long-list"></div>
-            <p class="empty-hint" id="long-empty">还没有长期计划，添加一个像「复习」这样的目标吧</p>
-            <button type="button" class="long-expand" id="long-expand" hidden>展开全部</button>
-            <div class="long-completed-wrap" id="long-completed-wrap" hidden>
-              <button type="button" class="completed-toggle" id="long-completed-toggle" aria-expanded="false">
-                <span>已完成的长期计划 <strong id="long-completed-count">0</strong> 条</span>
-                <svg class="chevron" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M6 9l6 6 6-6"></path>
-                </svg>
-              </button>
-              <div class="long-list" id="long-completed-list" hidden></div>
-            </div>
-          </section>
-
           <section class="card all-tasks-card">
             <header class="section-head">
               <h2>全部任务</h2>
